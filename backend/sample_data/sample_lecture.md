@@ -1,0 +1,5 @@
+Photosynthesis is the process by which plants, algae and some bacteria convert light energy into chemical energy stored in glucose. It takes place in the chloroplasts, organelles that contain the green pigment chlorophyll. Chlorophyll absorbs mostly red and blue light and reflects green, which is why leaves look green. The overall reaction consumes carbon dioxide and water and releases oxygen as a by-product.
+
+The light-dependent reactions occur in the thylakoid membranes of the chloroplast. Absorbed light excites electrons in chlorophyll, and these electrons travel along an electron transport chain. This flow pumps protons across the membrane and drives ATP synthase to make ATP, while NADPH is produced as an electron carrier. Water is split in this stage, which is the source of the released oxygen.
+
+The Calvin cycle takes place in the stroma and does not need light directly. It uses the ATP and NADPH from the light reactions to fix carbon dioxide into sugar. The enzyme rubisco attaches carbon dioxide to ribulose bisphosphate, and the resulting molecules are reduced to form glyceraldehyde-3-phosphate, which can be assembled into glucose.

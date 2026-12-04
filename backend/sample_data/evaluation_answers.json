@@ -1,0 +1,38 @@
+[
+  {
+    "source_text": "Photosynthesis converts light energy into chemical energy. Chlorophyll in chloroplasts absorbs sunlight. During the light-dependent reactions, water molecules split, releasing oxygen and producing ATP and NADPH. The Calvin cycle uses ATP and NADPH to fix carbon dioxide into glucose.",
+    "question": "Explain how photosynthesis turns sunlight into stored chemical energy.",
+    "answer": "Chlorophyll in chloroplasts absorbs sunlight. Light reactions split water and produce ATP and NADPH. The Calvin cycle uses those molecules to fix carbon dioxide into glucose, storing the captured light energy as chemical energy.",
+    "human_score": 1.0
+  },
+  {
+    "source_text": "Photosynthesis converts light energy into chemical energy. Chlorophyll in chloroplasts absorbs sunlight. During the light-dependent reactions, water molecules split, releasing oxygen and producing ATP and NADPH. The Calvin cycle uses ATP and NADPH to fix carbon dioxide into glucose.",
+    "question": "What happens during the light-dependent reactions?",
+    "answer": "Sunlight is absorbed by chlorophyll, and water is split. This releases oxygen.",
+    "human_score": 0.65
+  },
+  {
+    "source_text": "Photosynthesis converts light energy into chemical energy. Chlorophyll in chloroplasts absorbs sunlight. During the light-dependent reactions, water molecules split, releasing oxygen and producing ATP and NADPH. The Calvin cycle uses ATP and NADPH to fix carbon dioxide into glucose.",
+    "question": "How does the Calvin cycle make glucose?",
+    "answer": "The plant uses the energy carriers made earlier to turn carbon dioxide into sugar.",
+    "human_score": 0.7
+  },
+  {
+    "source_text": "Photosynthesis converts light energy into chemical energy. Chlorophyll in chloroplasts absorbs sunlight. During the light-dependent reactions, water molecules split, releasing oxygen and producing ATP and NADPH. The Calvin cycle uses ATP and NADPH to fix carbon dioxide into glucose.",
+    "question": "What is the role of chlorophyll?",
+    "answer": "Chlorophyll is a green pigment in chloroplasts that absorbs sunlight.",
+    "human_score": 0.8
+  },
+  {
+    "source_text": "Photosynthesis converts light energy into chemical energy. Chlorophyll in chloroplasts absorbs sunlight. During the light-dependent reactions, water molecules split, releasing oxygen and producing ATP and NADPH. The Calvin cycle uses ATP and NADPH to fix carbon dioxide into glucose.",
+    "question": "What is produced when water splits in the light reactions?",
+    "answer": "Water splitting releases carbon dioxide, and the Calvin cycle uses oxygen to build ATP.",
+    "human_score": 0.0
+  },
+  {
+    "source_text": "Photosynthesis converts light energy into chemical energy. Chlorophyll in chloroplasts absorbs sunlight. During the light-dependent reactions, water molecules split, releasing oxygen and producing ATP and NADPH. The Calvin cycle uses ATP and NADPH to fix carbon dioxide into glucose.",
+    "question": "Summarize photosynthesis.",
+    "answer": "Plants use light and chlorophyll to make food.",
+    "human_score": 0.35
+  }
+]

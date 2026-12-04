@@ -1,0 +1,104 @@
+"""ORM tables. LearningEvent is the core record; everything else derives from it."""
+from datetime import datetime, timezone
+
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+class Source(Base):
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Chunk(Base):
+    __tablename__ = "chunks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), index=True)
+    idx: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+
+
+class Concept(Base):
+    """A testable idea. One concept per chunk in the MVP (see MASTER_NOTES: trade-offs)."""
+    __tablename__ = "concepts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), index=True)
+    chunk_id: Mapped[int] = mapped_column(ForeignKey("chunks.id"))
+    name: Mapped[str] = mapped_column(String(200))
+    keywords: Mapped[list] = mapped_column(JSON)  # deterministic TF-IDF keywords (baseline)
+
+
+class ExamSession(Base):
+    __tablename__ = "exam_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"))
+    learner_id: Mapped[str] = mapped_column(String(100), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active | complete
+    pending_question_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Question(Base):
+    """Reusable question-bank entry; reuse across sessions is what makes calibration possible."""
+    __tablename__ = "questions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    concept_id: Mapped[int] = mapped_column(ForeignKey("concepts.id"), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    llm_difficulty: Mapped[float] = mapped_column(Float)         # what the generator claimed
+    calibrated_difficulty: Mapped[float] = mapped_column(Float)  # shrunk toward observed results
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LearningEvent(Base):
+    __tablename__ = "learning_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("exam_sessions.id"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"), index=True)
+    concept_id: Mapped[int] = mapped_column(ForeignKey("concepts.id"), index=True)
+    chunk_id: Mapped[int] = mapped_column(ForeignKey("chunks.id"))
+    answer: Mapped[str] = mapped_column(Text)
+    response_ms: Mapped[int] = mapped_column(Integer, default=0)
+    expected_difficulty: Mapped[float] = mapped_column(Float)  # calibrated value at answer time
+    llm_score: Mapped[float] = mapped_column(Float)
+    llm_confidence: Mapped[float] = mapped_column(Float)
+    baseline_score: Mapped[float] = mapped_column(Float)
+    strengths: Mapped[list] = mapped_column(JSON)
+    gaps: Mapped[list] = mapped_column(JSON)
+    outcome: Mapped[str] = mapped_column(String(10))  # correct | partial | incorrect
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ConceptState(Base):
+    """Running per-(session, concept) state: Beta(alpha, beta) posterior + baseline accumulator."""
+    __tablename__ = "concept_states"
+    __table_args__ = (UniqueConstraint("session_id", "concept_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("exam_sessions.id"), index=True)
+    concept_id: Mapped[int] = mapped_column(ForeignKey("concepts.id"))
+    alpha: Mapped[float] = mapped_column(Float, default=1.0)
+    beta: Mapped[float] = mapped_column(Float, default=1.0)
+    n_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    baseline_sum: Mapped[float] = mapped_column(Float, default=0.0)
+    consecutive_low: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class MasterySnapshot(Base):
+    """Append-only history after every event; powers the side-by-side chart."""
+    __tablename__ = "mastery_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("exam_sessions.id"), index=True)
+    concept_id: Mapped[int] = mapped_column(ForeignKey("concepts.id"))
+    event_id: Mapped[int] = mapped_column(ForeignKey("learning_events.id"))
+    llm_mastery: Mapped[float] = mapped_column(Float)
+    baseline_mastery: Mapped[float] = mapped_column(Float)
+    uncertainty: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

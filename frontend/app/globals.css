@@ -1,0 +1,16 @@
+/* Palette: chalk #F3F4F1, graphite #22262B, slate-blue #3F5E8C (AI estimate), rust #B5532E (baseline), moss #5B7B4A */
+:root { --bg:#F3F4F1; --ink:#22262B; --ai:#3F5E8C; --base:#B5532E; --ok:#5B7B4A; --line:#CBD0C8; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 Georgia,"Times New Roman",serif; }
+main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+h1,h2,h3,button,label { font-family: system-ui,sans-serif; }
+textarea, input { width:100%; padding:12px; font:inherit; border:1px solid var(--line); background:#fff; }
+textarea { min-height:160px; resize:vertical; }
+label { display:block; margin:16px 0 6px; font-weight:600; }
+button { padding:10px 16px; border:0; background:var(--ink); color:#fff; font-size:15px; cursor:pointer; }
+button:disabled { opacity:.5; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline:3px solid var(--ai); outline-offset:2px; }
+.passage { border-left:4px solid var(--base); padding:8px 16px; background:#fff; }
+.why { font:14px system-ui,sans-serif; color:#555; }
+.row { border-top:1px solid var(--line); padding:16px 0; }
+.ai { color:var(--ai); } .base { color:var(--base); }
