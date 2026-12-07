@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Concept, ExamSession, Source
+from ..models import Concept, ExamSession, LearningObjective, Source
 from ..schemas import AnswerIn, SessionIn, SourceIn
 from ..services import calibration, exam, report
 from ..services.llm import LLMConfigurationError, LLMProviderError
@@ -30,7 +30,20 @@ def create_source(body: SourceIn, db: Session = Depends(get_db)):
     except LLMProviderError as error:
         raise _llm_error(error) from error
     cs = db.scalars(select(Concept).where(Concept.source_id == src.id)).all()
-    return {"source_id": src.id, "concepts": [{"id": c.id, "name": c.name, "keywords": c.keywords} for c in cs]}
+    objective_counts = dict(db.execute(
+        select(LearningObjective.concept_id, func.count(LearningObjective.id))
+        .where(LearningObjective.concept_id.in_([concept.id for concept in cs]))
+        .group_by(LearningObjective.concept_id)
+    ).all()) if cs else {}
+    concepts = []
+    for concept in cs:
+        concepts.append({
+            "id": concept.id,
+            "name": concept.name,
+            "keywords": concept.keywords,
+            "objective_count": objective_counts[concept.id],
+        })
+    return {"source_id": src.id, "concepts": concepts}
 
 
 @router.post("/sessions", status_code=201)

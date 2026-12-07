@@ -12,7 +12,7 @@ Students paste lecture notes; the app examines them and estimates understanding 
 | Brief requirement | Where it lives | One-line approach |
 |---|---|---|
 | 1. Learning event model | `models.LearningEvent`, `services/exam.submit_answer` | Every Q&A is one immutable row (question, answer, time, difficulty, both scores, outcome) |
-| 2. Mastery estimation | `services/mastery.py`, `services/llm.py` | LLM grades each answer 0–1; a Beta posterior turns many grades into mastery ± uncertainty |
+| 2. Mastery estimation | `services/mastery.py`, `services/llm.py`, `ObjectiveState` | Beta posterior estimates mastery and uncertainty per learning objective, with a retained concept roll-up |
 | 3. Calibration | `services/calibration.py` | Claimed difficulty is pulled toward *observed* difficulty as evidence accumulates |
 | 4. Learner-path analysis | `services/path.py`, `services/report.py` | Explainable rules choose next question / review / stop; report labels strengths, weaknesses, growth |
 | Main challenge: baseline + limits | `services/baseline.py`, §7 below | Deterministic TF-IDF keyword score runs on every answer next to the LLM score |
@@ -24,14 +24,12 @@ Next.js UI ──HTTP──> FastAPI router (thin) ──> services/exam.py (orc
                                                  ├─ llm.py        (LLM engine; the only LLM caller)
                                                  ├─ baseline.py   (keyword engine; control group)
                                                  ├─ evaluation.py (labelled scorer metrics)
-                                                 ├─ mastery.py    (pure math)
+                                                 ├─ mastery.py     (pure math, per objective and concept)
                                                  ├─ calibration.py
                                                  └─ path.py       (pure policy)
                                               └─> SQLAlchemy ──> PostgreSQL (SQLite for dev/tests)
 ```
-**Request lifecycle of one answer:** `POST /answers` → check it is the pending question → LLM scores
-(engine 1) → keyword coverage scores (engine 2) → insert `LearningEvent` → update the concept's Beta
-counts → append a `MasterySnapshot` → recalibrate that question → clear "pending". Then the client calls
+**Request lifecycle of one answer:** `POST /answers` → check it is the pending question → find the learning objective assigned to that question → LLM scores that objective's passage (engine 1) → keyword coverage scores its indicators (engine 2) → insert `LearningEvent` and objective association → update both objective and concept Beta counts → append a concept `MasterySnapshot` → recalibrate that question → clear "pending". Then the client calls
 `GET /next`, which asks `path.decide_next` what to do.
 
 ## 3. Design decisions and trade-offs
@@ -69,6 +67,8 @@ counts → append a `MasterySnapshot` → recalibrate that question → clear "p
 
 **D13. Keep a small labelled comparison set and report metrics, not claims.** `backend/sample_data/evaluation_answers.json` includes complete, partial, paraphrased, ambiguous, and incorrect examples. `python -m scripts.evaluate` computes MAE and Pearson correlation for the selected scorer and the keyword baseline. Six illustrative cases are far too few to establish real-world grading quality, so the script reports metrics for inspection but they must not be presented as benchmark evidence.
 
+**D14. Estimate mastery per learning objective while retaining the concept roll-up.** Each passage is deterministically divided into at most four contiguous sentence groups. A question targets one group; its LLM and keyword scores update that objective's independent Beta posterior, uncertainty, low-score streak, and average baseline coverage. The existing concept posterior still updates from every event, so teachers can compare a coarse roll-up against the detailed objective report. New objective/state/assignment tables are created without altering existing table columns; older sources gain objective rows lazily when a new session or pending step is requested. Reports batch-load objective history to avoid per-objective database queries. The trade-off is that sentence groups are proxies for learning objectives—not a validated curriculum skill taxonomy—and splitting punctuation can miss semantic boundaries.
+
 ## 4. Concepts you should know
 - **Knowledge tracing (KT):** estimating a learner's hidden knowledge state from a sequence of observed attempts. BKT is the classical model; deep KT uses neural nets. Ours is a lightweight variant.
 - **Beta distribution:** a distribution over a probability in [0,1]. With α "successes" and β "failures", its mean is α/(α+β); more total evidence → narrower spread (our uncertainty).
@@ -81,28 +81,28 @@ counts → append a `MasterySnapshot` → recalibrate that question → clear "p
 - **RAG-style grounding:** we grade against the source passage rather than the LLM's general knowledge, so "correct" means "consistent with *your lecturer's* notes".
 
 ## 5. Code walkthrough (what each piece does)
-- **`models.py`** — eight tables. `LearningEvent` is the fact table; `ConceptState` holds the running α, β, attempt count, baseline sum, low-streak (a materialised summary so we don't re-scan events); `MasterySnapshot` is append-only history for charts; `Question` keeps both `llm_difficulty` (never changed) and `calibrated_difficulty` (updated).
-- **`services/chunking.py`** — splits on blank lines, packs paragraphs up to 700 chars. A longer paragraph stays whole.
+- **`models.py`** — stores immutable source/question/answer events, concept-level state and snapshots, plus `LearningObjective`, `ObjectiveState`, `ObjectiveQuestion`, and `ObjectiveResult` so every question can update one independently scored objective without changing existing table columns.
+- **`services/chunking.py`** — splits on blank lines and packs paragraphs up to 700 chars; a longer paragraph stays whole. Each resulting chunk is also partitioned into up to four contiguous sentence groups to form assessable learning objectives.
 - **`services/baseline.py`** — `content_terms` lowercases, drops stopwords, stems. `top_keywords` computes TF-IDF over the source's chunks and keeps the top 6. `keyword_coverage` = fraction of those 6 found in the answer. Pure and deterministic.
 - **`services/llm.py`** — `MockProvider` (overlap-based, offline) and `GeminiProvider` (JSON-mode prompts for concept names, questions, grading incl. a self-reported `confidence`). `get_provider()` picks one from config.
 - **`services/evaluation.py`** — validates the labelled examples and computes mean absolute error and Pearson correlation for each scorer against human ratings. It is an inspection harness, not a statistically representative study.
 - **`services/mastery.py`** — `update` adds weighted evidence; `mean`, `uncertainty` read the posterior; `outcome` buckets score into correct/partial/incorrect.
 - **`services/calibration.py`** — `shrink` is the formula; `recalibrate` applies it to one question using all its events; `report` summarises claimed-difficulty bins and the average |LLM − baseline| gap.
-- **`services/path.py`** — `decide_next` applies the four ordered rules and returns an action with human-readable reasons.
-- **`services/exam.py`** — the glue. `_question_for` reuses a banked question near the target difficulty or generates one. `submit_answer` is the transaction described in §2.
-- **`services/report.py`** — turns state + snapshots into strengths/weaknesses/growth and chart series. "Growth area" = middling mastery, or low-but-rising.
+- **`services/path.py`** — `decide_next` chooses an unassessed or low/uncertain learning objective, recommends its passage for review after consecutive low scores, and returns human-readable reasons.
+- **`services/exam.py`** — the glue. `_question_for` reuses an objective-specific banked question near the target difficulty or generates one. `submit_answer` updates objective and concept state from the same immutable event.
+- **`services/report.py`** — turns state + snapshots into concept and objective mastery, uncertainty, baseline averages, strengths/weaknesses/growth labels, and per-objective histories.
 - **`routers/api.py`** — HTTP only; converts errors to status codes (404, 409).
-- **`frontend/app/page.tsx`** — one state machine: enter a topic and notes → exam (question or review passage, always showing *why*) → report with AI-vs-baseline line charts. Errors are visible and exam requests can be recovered after interruption.
+- **`frontend/app/page.tsx`** — one state machine: enter a topic and notes → objective-targeted exam/review → a teacher report with concept roll-ups and expandable objective-level AI-vs-baseline charts. Errors are visible and exam requests can be recovered after interruption.
 
 ## 6. Reading the demo output
-`python -m scripts.demo` simulates a student who answers concept 1 perfectly and others with "Something about plants and light." Expect: easy question first for each concept; `review` appears after two low scores; the strong concept becomes `strength`; the weak ones `weakness`; calibration shows "easy" questions scoring poorly (because this student is weak on them — a live illustration of the confound in D4).
+`python -m scripts.demo` answers the first learning objective correctly and struggles with the other objectives. It prints a compact concept summary, then each objective's AI mastery ± uncertainty beside its keyword-baseline average. Objectives are assessed separately, so a strong answer can improve one part of a concept while another part remains a weakness; review recommendations are triggered by consecutive low scores on that objective.
 
 ## 7. Limits and uncertainty (the "document limits" deliverable)
 1. **Offline mock ≠ evidence.** Mock LLM and baseline both measure lexical overlap, so they agree by construction. The comparison only means something with a real LLM.
 2. **Baseline weaknesses:** penalises paraphrase and synonyms; rewards keyword-stuffing; ignores correctness of relations ("ATP is made *before*/*after*…"); 6 keywords is a thin rubric.
 3. **LLM weaknesses (to be measured, not assumed):** grading variance between runs; leniency on fluent-but-wrong answers; sensitivity to phrasing; prompt injection; latency and cost per answer; self-reported `confidence` is not a calibrated probability.
-4. **Statistical limits:** with ≤4 answers per concept, uncertainty stays large — the model *should* say so; thresholds are uncalibrated heuristics; no forgetting model; calibration confounded by learner mix.
-5. **Scope limits:** quality depends on how good the pasted notes are; one concept per chunk; no auth, no privacy review of stored student answers.
+4. **Statistical limits:** with ≤4 answers per objective, uncertainty stays large — the model *should* say so; thresholds are uncalibrated heuristics; no forgetting model; calibration confounded by learner mix.
+5. **Scope limits:** quality depends on how good the pasted notes are; one concept per chunk; at most four sentence-group objectives per concept; no auth, no privacy review of stored student answers. Existing historical events are not retroactively assigned to objectives when legacy sessions are upgraded.
 6. **Evaluation limits:** a six-answer labelled example set and MAE/correlation harness now exist, but these examples are illustrative, not representative. A larger, independently graded set is needed before comparing production quality or claiming one scorer is better.
    The offline mock run on those six examples produced MAE 0.221 / correlation 0.731 for the mock and MAE 0.389 / correlation 0.333 for the keyword baseline. Since the mock is itself lexical, this result is not evidence about Gemini or semantic grading.
 7. **Operational limits:** live Gemini scoring and PostgreSQL have not been tested in this environment. Tables are still initialized using `create_all`; no migrations, authentication, rate limiting, or LLM timeout is implemented.
@@ -115,3 +115,4 @@ counts → append a `MasterySnapshot` → recalibrate that question → clear "p
 ## 9. Change Log (append newest at the bottom; one line per change + why)
 - **S1** Initial backend (all four modules + baseline) with mock LLM; 10 tests; frontend scaffold; docs. Decisions D1–D11 recorded.
 - **S2** Flattened the duplicate directory tree, completed and type-checked the frontend flow, validated Gemini outputs with explicit API failures, added a small labelled evaluation harness and Windows/PostgreSQL setup instructions, and upgraded Next.js to a patched release. Live Gemini/PostgreSQL checks remain environment-dependent.
+- **S3** Added objective-level learning events, Beta mastery and uncertainty, keyword-baseline comparison, adaptive selection/review, and an expandable teacher dashboard while preserving concept roll-ups. Added objective-specific integration tests and an offline demo; sentence groups are documented as proxies, not validated curriculum skills.

@@ -37,6 +37,18 @@ class Concept(Base):
     keywords: Mapped[list] = mapped_column(JSON)  # deterministic TF-IDF keywords (baseline)
 
 
+class LearningObjective(Base):
+    """A smaller, independently assessable objective within a broader concept."""
+    __tablename__ = "learning_objectives"
+    __table_args__ = (UniqueConstraint("concept_id", "idx"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    concept_id: Mapped[int] = mapped_column(ForeignKey("concepts.id"), index=True)
+    idx: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    keywords: Mapped[list] = mapped_column(JSON)
+
+
 class ExamSession(Base):
     __tablename__ = "exam_sessions"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -56,6 +68,14 @@ class Question(Base):
     llm_difficulty: Mapped[float] = mapped_column(Float)         # what the generator claimed
     calibrated_difficulty: Mapped[float] = mapped_column(Float)  # shrunk toward observed results
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ObjectiveQuestion(Base):
+    """Assigns a reusable question to exactly one learning objective."""
+    __tablename__ = "objective_questions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"), unique=True, index=True)
+    objective_id: Mapped[int] = mapped_column(ForeignKey("learning_objectives.id"), index=True)
 
 
 class LearningEvent(Base):
@@ -89,6 +109,28 @@ class ConceptState(Base):
     n_attempts: Mapped[int] = mapped_column(Integer, default=0)
     baseline_sum: Mapped[float] = mapped_column(Float, default=0.0)
     consecutive_low: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ObjectiveState(Base):
+    """Per-session mastery and keyword-baseline state for one learning objective."""
+    __tablename__ = "objective_states"
+    __table_args__ = (UniqueConstraint("session_id", "objective_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("exam_sessions.id"), index=True)
+    objective_id: Mapped[int] = mapped_column(ForeignKey("learning_objectives.id"), index=True)
+    alpha: Mapped[float] = mapped_column(Float, default=1.0)
+    beta: Mapped[float] = mapped_column(Float, default=1.0)
+    n_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    baseline_sum: Mapped[float] = mapped_column(Float, default=0.0)
+    consecutive_low: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ObjectiveResult(Base):
+    """Links an immutable learning event to the objective targeted by its question."""
+    __tablename__ = "objective_results"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("learning_events.id"), unique=True, index=True)
+    objective_id: Mapped[int] = mapped_column(ForeignKey("learning_objectives.id"), index=True)
 
 
 class MasterySnapshot(Base):

@@ -57,13 +57,16 @@ export default function Home() {
         </button></p>
       </>}
       {phase === "exam" && step?.action === "review" && <>
-        <h2>Re-read this passage first</h2>
+        <h2>Review: {step.objective_name}</h2>
+        <p>{step.objective_text}</p>
         <div className="passage">{step.passage}</div>
         <p className="why">{step.reasons.join(" · ")}</p>
         <button disabled={busy} onClick={() => run(() => advance(sid))}>Continue</button>
       </>}
       {phase === "exam" && step?.action === "question" && <>
+        <p className="eyebrow">Learning objective: {step.objective_name}</p>
         <h2>{step.text}</h2>
+        <p className="why">Focus: {step.objective_text}</p>
         <label htmlFor="answer">Your answer</label>
         <textarea id="answer" maxLength={5000} value={answer} onChange={e => setAnswer(e.target.value)} />
         <p className="why">Why this question: {step.reasons.join("; ")}</p>
@@ -72,19 +75,59 @@ export default function Home() {
       {error && phase === "exam" && sid > 0 &&
         <p><button disabled={busy} onClick={() => run(() => advance(sid))}>Retry loading the next step</button></p>}
       {phase === "report" && <>
-        <h2>Your mastery</h2>
-        <p className="why"><span className="ai">Blue</span> is the AI estimate; <span className="base">rust</span> is the keyword baseline.</p>
+        <h2>Teacher mastery report</h2>
+        <p className="why">
+          Estimates are grouped by concept and broken down into assessable learning objectives.
+          <span className="ai"> Blue</span> is the AI estimate; <span className="base">rust</span> is
+          the keyword baseline. Uncertainty is shown separately; AI scores are estimates, not ground truth.
+        </p>
         {report.length === 0 && <p>No concepts were assessed in this session.</p>}
         {report.map(c => (
           <section className="row" key={c.concept_id}>
-            <h3>{c.name} — {c.label.replace("_", " ")}</h3>
-            <p>AI {c.llm_mastery.toFixed(2)} ± {c.uncertainty.toFixed(2)} · baseline {c.baseline_mastery?.toFixed(2) ?? "n/a"} · {c.attempts} attempts</p>
+            <h3>{c.name} <span className="label">{c.label.replaceAll("_", " ")}</span></h3>
+            <p>
+              Concept summary · AI {c.llm_mastery.toFixed(2)} ± {c.uncertainty.toFixed(2)}
+              {" · "}baseline {c.baseline_mastery?.toFixed(2) ?? "n/a"} · {c.attempts} attempts
+            </p>
             {c.gaps.length > 0 && <p>Missing from your last answer: {c.gaps.join(", ")}</p>}
             {c.history.length > 1 && <div style={{ height: 160 }}><ResponsiveContainer>
               <LineChart data={c.history.map((h, i) => ({ n: i + 1, ...h }))}>
                 <CartesianGrid stroke="#CBD0C8" /><XAxis dataKey="n" /><YAxis domain={[0, 1]} /><Tooltip /><Legend />
                 <Line dataKey="llm" name="AI" stroke="#3F5E8C" /><Line dataKey="baseline" name="Baseline" stroke="#B5532E" />
               </LineChart></ResponsiveContainer></div>}
+            <h4>Learning objectives ({c.objectives.length})</h4>
+            {c.objectives.map(objective => (
+              <details className="objective" key={objective.objective_id}>
+                <summary>
+                  <strong>{objective.name}</strong>
+                  <span className="label">{objective.label.replaceAll("_", " ")}</span>
+                  <span>
+                    AI {objective.llm_mastery.toFixed(2)} ± {objective.uncertainty.toFixed(2)}
+                    {" · "}baseline {objective.baseline_mastery?.toFixed(2) ?? "n/a"}
+                    {" · "}{objective.attempts} attempts
+                  </span>
+                </summary>
+                <p>{objective.description}</p>
+                {objective.strengths.length > 0 &&
+                  <p>Evidence in your answers: {objective.strengths.join(", ")}</p>}
+                {objective.gaps.length > 0 &&
+                  <p>Review these indicators: {objective.gaps.join(", ")}</p>}
+                {objective.keywords.length > 0 &&
+                  <p className="why">Baseline indicators: {objective.keywords.join(", ")}</p>}
+                {objective.history.length > 1 && (
+                  <div style={{ height: 160 }}>
+                    <ResponsiveContainer>
+                      <LineChart data={objective.history.map((item, index) => ({ attempt: index + 1, ...item }))}>
+                        <CartesianGrid stroke="#CBD0C8" /><XAxis dataKey="attempt" /><YAxis domain={[0, 1]} />
+                        <Tooltip /><Legend />
+                        <Line dataKey="llm" name="AI mastery" stroke="#3F5E8C" />
+                        <Line dataKey="baseline" name="Keyword baseline" stroke="#B5532E" />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </details>
+            ))}
           </section>))}
         <button disabled={busy} onClick={() => {
           setPhase("setup"); setStep(null); setAnswer(""); setReport([]); setSid(0); setError("");

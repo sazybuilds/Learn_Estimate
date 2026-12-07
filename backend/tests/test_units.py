@@ -1,11 +1,22 @@
 from app.services import calibration, mastery, path
 from app.services.baseline import keyword_coverage, top_keywords
-from app.services.chunking import chunk_text
+from app.services.chunking import chunk_text, learning_objectives
 
 
 def test_chunking_splits_on_paragraph_boundaries():
     text = "\n\n".join(["a" * 400, "b" * 400, "c" * 100])
     assert len(chunk_text(text, 700)) == 2
+
+
+def test_learning_objectives_preserve_sentence_content_and_cap_granularity():
+    passage = "First process happens. Second process follows. Third result appears. Fourth step matters. Fifth conclusion remains."
+
+    objectives = learning_objectives(passage)
+
+    assert len(objectives) == 4
+    assert "First process happens." in objectives[0]
+    assert "Fifth conclusion remains." in objectives[-1]
+    assert " ".join(objectives) == passage
 
 
 def test_keyword_coverage_bounds_and_stemming():
@@ -40,7 +51,7 @@ def test_calibration_shrinks_toward_observed():
 
 
 def _c(i, m, u, n, low=0):
-    return path.ConceptView(i, f"c{i}", i, m, u, n, low)
+    return path.ObjectiveView(i, i, f"objective-{i}", i, m, u, n, low)
 
 
 def test_path_rules():
@@ -48,4 +59,17 @@ def test_path_rules():
     assert path.decide_next([_c(1, 0.2, 0.2, 2, low=2)])["action"] == "review"
     assert path.decide_next([_c(1, 0.9, 0.1, 3)])["action"] == "complete"
     d = path.decide_next([_c(1, 0.9, 0.1, 3), _c(2, 0.3, 0.2, 1)])
-    assert d["concept_id"] == 2 and d["reasons"]
+    assert d["objective_id"] == 2 and d["concept_id"] == 2 and d["reasons"]
+
+
+def test_path_selects_weak_objective_within_the_same_concept():
+    objectives = [
+        path.ObjectiveView(11, 1, "Photosynthesis: light capture", 1, 0.8, 0.1, 2, 0),
+        path.ObjectiveView(12, 1, "Photosynthesis: carbon fixation", 1, 0.3, 0.2, 1, 0),
+    ]
+
+    decision = path.decide_next(objectives)
+
+    assert decision["action"] == "question"
+    assert decision["objective_id"] == 12
+    assert decision["concept_id"] == 1

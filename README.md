@@ -1,6 +1,12 @@
 # Adaptive Exam
 
-Adaptive Exam turns lecture notes into a short, explainable exam. It tracks concept-level mastery and uncertainty, compares an LLM grader with a deterministic keyword baseline, and reports what to review.
+Adaptive Exam turns lecture notes into a short, explainable exam. It tracks mastery at two resolutions: a broad concept summary and the smaller learning objectives inside each concept. It compares an LLM grader with a deterministic keyword baseline and explains what a learner should review.
+
+## What makes the mastery estimates finer-grained
+
+Each passage is split into up to four contiguous sentence-group learning objectives. The adaptive exam targets one objective at a time, scores the response against that objective's passage, and updates its own Beta mastery estimate, uncertainty, and keyword-baseline average. Teachers can expand each concept in the report to inspect objective-level evidence, answer indicators, and AI-versus-baseline history. The original per-concept estimate remains as a broader roll-up. These objective groups are automatically derived proxies, not a teacher-authored or validated curriculum taxonomy.
+
+The path policy visits unassessed objectives first, then prioritizes the lowest mastery-minus-half-uncertainty objective, schedules review after two consecutive low objective scores, and stops when objectives are mastered or reach their question budget. Each learning event remains linked to its question, concept, answer and paired scores; a separate objective association preserves which fine-grained objective the question assessed. New objective tables are added by SQLAlchemy `create_all`; existing concepts and sessions receive objective rows when used, so this change does not add columns to existing tables.
 
 ## Run it locally
 
@@ -23,3 +29,4 @@ The included six-case set was checked offline with the mock scorer: mock MAE **0
 - [MASTER_NOTES.md](./MASTER_NOTES.md) — architecture, algorithms, trade-offs, and limitations.
 - [AGENT_HANDOFF.md](./AGENT_HANDOFF.md) — implementation status and next engineering steps.
 - `backend/sample_data/` — sample lecture and labelled evaluation answers.
+- `python -m scripts.demo` — short offline walkthrough showing strong and weak objectives within the same lecture.

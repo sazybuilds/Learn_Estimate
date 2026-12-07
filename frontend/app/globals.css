@@ -13,4 +13,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline:3px 
 .passage { border-left:4px solid var(--base); padding:8px 16px; background:#fff; }
 .why { font:14px system-ui,sans-serif; color:#555; }
 .row { border-top:1px solid var(--line); padding:16px 0; }
+.eyebrow { font:600 13px system-ui,sans-serif; text-transform:uppercase; letter-spacing:.04em; color:var(--ai); }
+.label { display:inline-block; margin-left:8px; padding:2px 8px; border-radius:12px; background:#e5e8e2; font:12px system-ui,sans-serif; }
+.objective { border-top:1px solid var(--line); padding:12px 0; }
+.objective summary { display:flex; flex-wrap:wrap; gap:8px; align-items:center; cursor:pointer; font:14px system-ui,sans-serif; }
+.objective summary span:last-child { color:#555; }
 .ai { color:var(--ai); } .base { color:var(--base); }

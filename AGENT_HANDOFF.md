@@ -26,7 +26,7 @@ Chosen option: **API-integrated knowledge tracing** (LLM estimates mastery), wit
 backend/app/
   config.py            env-driven settings
   db.py                engine/session/Base (StaticPool for in-memory sqlite)
-  models.py            Source, Chunk, Concept, ExamSession, Question, LearningEvent, ConceptState, MasterySnapshot
+  models.py            Source, Chunk, Concept, LearningObjective, ExamSession, Question, ObjectiveQuestion, LearningEvent, ObjectiveResult, ConceptState, ObjectiveState, MasterySnapshot
   schemas.py           request bodies (pydantic)
   main.py              app + CORS + create_all (no Alembic yet)
   routers/api.py       thin HTTP layer, prefix /api
@@ -36,7 +36,7 @@ backend/app/
     llm.py             MockProvider, GeminiProvider, get_provider()   <- the ONLY place that talks to an LLM
     mastery.py         Beta posterior update/mean/uncertainty, outcome labels
     calibration.py     shrink() / recalibrate() / report()
-    path.py            pure rule policy decide_next() -> {action, reasons}
+    path.py            pure rule policy over learning objectives -> {action, reasons}
     exam.py            orchestration: ingest_source, start_session, next_step, submit_answer
     report.py          per-concept report (labels, strengths, gaps, history)
 backend/tests/         test_units.py (pure logic), test_flow.py (API end-to-end, mock provider)
@@ -53,19 +53,20 @@ The project is stored directly in the workspace root (no duplicate nested `adapt
 ## 4. API (prefix `/api`)
 | Method & path | Purpose |
 |---|---|
-| `POST /sources` `{title,text}` | chunk + extract concepts + baseline keywords → `{source_id, concepts[]}` |
+| `POST /sources` `{title,text}` | chunk, extract concepts, split into up to four sentence-group objectives per concept → `{source_id, concepts[]}` |
 | `POST /sessions` `{source_id, learner_id}` | create exam session + ConceptState rows |
-| `GET /sessions/{id}/next` | policy decision: `question` (with `question_id`,`text`) / `review` (with `passage`) / `complete`; always includes `reasons[]`. Idempotent while a question is pending |
+| `GET /sessions/{id}/next` | objective-level policy decision: `question` (with objective id/name/text) / `review` / `complete`; always includes `reasons[]`. Idempotent while a question is pending |
 | `POST /sessions/{id}/answers` `{question_id,answer,response_ms}` | scores both engines, logs LearningEvent, updates mastery, snapshot, recalibrates. 409 if not the pending question |
-| `GET /sessions/{id}/report` | per-concept mastery (AI ± uncertainty), baseline, label, strengths, gaps, history |
+| `GET /sessions/{id}/report` | per-concept roll-up and nested objective mastery (AI ± uncertainty), objective baseline, labels, and per-attempt history |
 | `GET /calibration/report` | claimed-difficulty bins vs observed scores; mean |LLM−baseline| gap |
 
 ## 5. Core algorithms (exact behaviour — tests depend on these)
-- **Mastery**: Beta(α,β) prior (1,1). Per answer: `w = 0.5 + calibrated_difficulty`; `α += score·w`, `β += (1−score)·w`. Mastery = α/(α+β); uncertainty = Beta std-dev.
-- **Baseline mastery** = mean of `keyword_coverage` across attempts on that concept (simple cumulative average).
+- **Mastery**: independent Beta(α,β) prior (1,1) for each learning objective, plus the existing broad concept roll-up. Per answer: `w = 0.5 + calibrated_difficulty`; `α += score·w`, `β += (1−score)·w`. Mastery = α/(α+β); uncertainty = Beta std-dev.
+- **Baseline mastery** = mean of per-objective `keyword_coverage` across attempts; each baseline is derived from the objective's own indicator terms. The concept-level baseline remains the mean of its attempts.
 - **Calibration**: `calibrated = (K·llm_difficulty + n·(1−mean_score)) / (K+n)`, K=3. Recomputed after every answer on that question. Questions are **banked and reused** across sessions (match: unasked in this session and |calibrated − target| ≤ 0.15) — reuse is what gives calibration data.
-- **Path policy** (order matters): (1) any concept with ≥2 consecutive scores <0.4 → `review` (counter resets when review is issued); (2) all concepts mastered (mastery ≥0.75 and uncertainty ≤0.15) or at the per-concept question budget (4) → `complete`; (3) unassessed concept → easy (0.3) question; (4) else the concept with lowest `mastery − 0.5·uncertainty`, target difficulty `mastery + 0.1` clamped to [0.2, 0.9].
-- **Report labels**: `strength` ≥0.7; `weakness` <0.4 (promoted to `growth_area` if mastery rose >0.1); otherwise `growth_area`; `not_assessed` if 0 attempts. Gaps come from the *latest* attempt only.
+- **Objective extraction**: sentence-boundary split each chunk into at most four contiguous groups. These are assessable proxies, not a curriculum skill taxonomy.
+- **Path policy** (order matters): (1) any objective with ≥2 consecutive scores <0.4 → `review` (counter resets when review is issued); (2) all objectives mastered (mastery ≥0.75 and uncertainty ≤0.15) or at their per-objective question budget (4) → `complete`; (3) unassessed objective → easy (0.3) question; (4) else the objective with lowest `mastery − 0.5·uncertainty`, target difficulty `mastery + 0.1` clamped to [0.2, 0.9].
+- **Report labels**: at concept and objective levels, `strength` ≥0.7; `weakness` <0.4 (promoted to `growth_area` if mastery rose >0.1); otherwise `growth_area`; `not_assessed` if 0 attempts. Gaps come from the latest concept attempt.
 
 ## 6. How to run
 ```bash
@@ -79,16 +80,18 @@ uvicorn app.main:app --reload --env-file ..\.env
 ```
 
 ## 7. Status at handoff
-**Verified:** 20 backend unit/API tests; mock demo; frontend strict TypeScript check; Next.js production build; `npm audit` (zero advisories); live production UI smoke test through source creation, first answer, and next-question rendering. Frontend dependencies are installed and locked.
-**Not verified here:** Gemini against a real API key; PostgreSQL, because Docker and local PostgreSQL tools are unavailable on this machine; complete browser-driven report/review flow (the API's full exam/report flow is covered by integration tests).
+**Verified:** 24 backend unit/API tests; two-answer objective-level demo; frontend strict TypeScript check and Next.js production build; `npm audit` (zero advisories); complete production browser walkthrough from notes through answer submission to the teacher objective-level report.
+**Not verified here:** Gemini against a real API key; PostgreSQL, because Docker and local PostgreSQL tools are unavailable on this machine.
 **Known limitations / bugs to be aware of**
 1. `MockProvider.evaluate` is lexical, so it correlates strongly with the baseline. **The baseline-vs-LLM comparison is only meaningful with `LLM_PROVIDER=gemini`.** Do not draw conclusions from mock output.
 2. Mock concept names are weak ("Electron / Atp"); mock questions repeat identical text at the same difficulty tier.
-3. One concept per chunk; a chunk with several ideas is graded as one concept.
+3. One broad concept per chunk; up to four sentence-group learning objectives are derived within it. These are finer-grained proxies, not validated instructional skills.
 4. No auth; `learner_id` is a free-text string. No rate limiting; LLM calls are synchronous inside request handlers.
 5. Tables created with `create_all`; no Alembic migrations.
 6. Calibration is confounded by learner ability (a hard question tried only by weak students looks harder than it is).
 7. Prompt-injection: student answers are fenced in `<answer>` tags in the Gemini prompt but not otherwise defended.
+8. Learning objectives are sentence-group proxies (maximum four per concept); sentence segmentation does not guarantee pedagogically correct skills.
+9. Older sessions keep their concept-level history; pre-upgrade events are not retroactively assigned to learning objectives.
 
 ## 8. Next steps (suggested priority)
 1. Configure a Gemini key and run the live provider and labelled evaluation as described in `SETUP.md`; review the scores before making quality claims.
@@ -110,3 +113,4 @@ uvicorn app.main:app --reload --env-file ..\.env
 ## 10. Changelog
 - Session 1: initial scaffold, backend core complete with mock LLM, 10 passing tests, frontend scaffold, docs.
 - Session 2: flattened duplicate project nesting; validated Gemini JSON contracts with explicit provider errors; completed typed frontend states; added a labelled scorer-evaluation harness and Windows/PostgreSQL setup guide; upgraded vulnerable frontend dependencies and documented offline evaluation results.
+- Session 3: introduced per-learning-objective mastery, objective-specific questions and baseline scores, objective-level report/history, and targeted review policy while retaining concept roll-ups; updated dashboard, tests, demo and decision/limitations docs; verified 24 tests, demo, frontend build/type check, clean dependency audit, and full browser report flow.

@@ -10,12 +10,34 @@ const post = <T>(p: string, body: unknown) =>
   call<T>(p, { method: "POST", body: JSON.stringify(body) });
 
 export type Step =
-  | { action: "question"; question_id: number; concept_id: number; text: string; reasons: string[] }
-  | { action: "review"; passage: string; reasons: string[] }
+  | {
+      action: "question";
+      question_id: number;
+      concept_id: number;
+      objective_id: number;
+      objective_name: string;
+      objective_text: string;
+      text: string;
+      reasons: string[];
+    }
+  | {
+      action: "review";
+      concept_id: number;
+      objective_id: number;
+      objective_name: string;
+      objective_text: string;
+      passage: string;
+      reasons: string[];
+    }
   | { action: "complete"; reasons: string[] };
 export type SourceResult = {
   source_id: number;
-  concepts: { id: number; name: string; keywords: string[] }[];
+  concepts: {
+    id: number;
+    name: string;
+    keywords: string[];
+    objective_count: number;
+  }[];
 };
 export type SessionResult = { session_id: number };
 export type AnswerResult = {
@@ -31,6 +53,21 @@ export type ConceptReport = {
   concept_id: number; name: string; label: string; attempts: number; llm_mastery: number; uncertainty: number;
   baseline_mastery: number | null; strengths: string[]; gaps: string[];
   history: { event_id: number; llm: number; baseline: number }[];
+  objectives: ObjectiveReport[];
+};
+export type ObjectiveReport = {
+  objective_id: number;
+  name: string;
+  description: string;
+  keywords: string[];
+  label: string;
+  attempts: number;
+  llm_mastery: number;
+  uncertainty: number;
+  baseline_mastery: number | null;
+  strengths: string[];
+  gaps: string[];
+  history: { event_id: number; llm: number; baseline: number; uncertainty: number }[];
 };
 export type SessionReport = { session_id: number; status: string; concepts: ConceptReport[] };
 
