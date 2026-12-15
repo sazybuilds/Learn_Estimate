@@ -4,14 +4,7 @@
 > and **Changelog** sections every session. Human-facing explanations go in `MASTER_NOTES.md` (see Rule 1).
 
 ## 1. Product in one paragraph
-A Knowledge-Tracing & Adaptive Examination platform. A student pastes lecture notes; the system chunks them
-into concepts, asks questions, scores each answer with **two engines** (LLM semantic score vs deterministic
-TF-IDF keyword baseline), maintains per-concept mastery with uncertainty, calibrates question difficulty from
-observed results, and picks the next step (new question / re-read passage / finish). A report gives strengths,
-weaknesses, growth areas. Origin: a hackathon-style brief — *learning event model, mastery estimation,
-calibration, learner-path analysis; main challenge = compare with simple baselines and document limits;
-showcase = working prototype + sample data + tested core flows + short demo + README on decisions.*
-Chosen option: **API-integrated knowledge tracing** (LLM estimates mastery), with rule-based path policy.
+Learn / Estimate is envisioned as a teacher-led classroom comprehension tool. Teachers prepare up to five timed, open-ended conceptual questions after a lesson; students join with a code and respond by typing or voice-to-text. AI grading should consider teacher expectations, teacher-provided references, and general knowledge, then surface learner strengths, original ideas, and shared misconceptions. The current prototype still provides only a one-learner adaptive assessment from lesson notes, with an LLM score, deterministic keyword reference, objective-level mastery, and a per-learner report. See `PRODUCT_VISION.md` for the target and a candid implementation matrix.
 
 ## 2. Stack
 | Layer | Choice | Notes |
@@ -82,6 +75,7 @@ uvicorn app.main:app --reload --env-file ..\.env
 ## 7. Status at handoff
 **Verified:** 24 backend unit/API tests; two-answer objective-level demo; frontend strict TypeScript check and Next.js production build; `npm audit` (zero advisories); complete production browser walkthrough from notes through answer submission to the teacher objective-level report.
 **Not verified here:** Gemini against a real API key; PostgreSQL, because Docker and local PostgreSQL tools are unavailable on this machine.
+**Current product framing:** the frontend is now teacher-centered, supports browser speech dictation for the learner response, and identifies its output as a one-learner preview. The teacher-facing product vision is documented, but live classrooms and the multi-student capabilities in that vision remain unimplemented.
 **Known limitations / bugs to be aware of**
 1. `MockProvider.evaluate` is lexical, so it correlates strongly with the baseline. **The baseline-vs-LLM comparison is only meaningful with `LLM_PROVIDER=gemini`.** Do not draw conclusions from mock output.
 2. Mock concept names are weak ("Electron / Atp"); mock questions repeat identical text at the same difficulty tier.
@@ -94,13 +88,14 @@ uvicorn app.main:app --reload --env-file ..\.env
 9. Older sessions keep their concept-level history; pre-upgrade events are not retroactively assigned to learning objectives.
 
 ## 8. Next steps (suggested priority)
-1. Configure a Gemini key and run the live provider and labelled evaluation as described in `SETUP.md`; review the scores before making quality claims.
-2. Run the Docker-backed PostgreSQL path and add a PostgreSQL CI job once Docker/CI is available.
-3. Add Alembic migrations before evolving deployed schemas.
-4. Add authentication, authorization, privacy controls, and rate limits before any public deployment.
-5. Add explicit LLM request timeouts and background work if latency/concurrency becomes a concern.
-6. Improve concept extraction to support multiple concepts per chunk and prerequisite relationships.
-7. Record a short demo once the live environment is configured.
+1. Implement shared classroom sessions and join codes, including multiple learner identities and session lifecycle controls.
+2. Add server-enforced question timing and a teacher-authored rubric/reference input, then use these consistently in generation and evaluation.
+3. Generate class-wide reports for individual learner strengths, original ideas, and recurring misconceptions; distinguish source-grounded claims from general-knowledge claims.
+4. Add authentication, authorization, privacy controls, retention policy, and rate limits before any public deployment.
+5. Configure a Gemini key and run the live provider and labelled evaluation as described in `SETUP.md`; review the scores before making quality claims.
+6. Run the Docker-backed PostgreSQL path and add a PostgreSQL CI job once Docker/CI is available.
+7. Add Alembic migrations before evolving deployed schemas; add explicit LLM request timeouts and background work if latency/concurrency becomes a concern.
+8. Improve concept extraction to support multiple concepts per chunk and prerequisite relationships; record a short demo once the live environment is configured.
 
 ## 9. Rules for agents working here
 1. **MASTER_NOTES.md is mandatory maintenance.** Every change to design, algorithm, schema or API must add/adjust the matching section there (decision, rationale, trade-off, code explanation) in plain language for a human reader, and add a line to its Change Log. Do this in the same session as the code change.
@@ -114,3 +109,4 @@ uvicorn app.main:app --reload --env-file ..\.env
 - Session 1: initial scaffold, backend core complete with mock LLM, 10 passing tests, frontend scaffold, docs.
 - Session 2: flattened duplicate project nesting; validated Gemini JSON contracts with explicit provider errors; completed typed frontend states; added a labelled scorer-evaluation harness and Windows/PostgreSQL setup guide; upgraded vulnerable frontend dependencies and documented offline evaluation results.
 - Session 3: introduced per-learning-objective mastery, objective-specific questions and baseline scores, objective-level report/history, and targeted review policy while retaining concept roll-ups; updated dashboard, tests, demo and decision/limitations docs; verified 24 tests, demo, frontend build/type check, clean dependency audit, and full browser report flow.
+- Session 4: reframed the app for teacher-led lesson check-ins, added voice dictation in supported browsers, and recorded the distinction between the current one-learner preview and the target live classroom product.

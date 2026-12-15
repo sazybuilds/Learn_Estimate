@@ -1,6 +1,8 @@
-# Adaptive Exam
+# Learn / Estimate
 
-Adaptive Exam turns lecture notes into a short, explainable exam. It tracks mastery at two resolutions: a broad concept summary and the smaller learning objectives inside each concept. It compares an LLM grader with a deterministic keyword baseline and explains what a learner should review.
+Learn / Estimate is a classroom-comprehension prototype for teachers. It turns lesson notes into open-ended conceptual questions, accepts typed or browser-dictated responses, and produces an explainable report of strengths, gaps, and mastery estimates. AI estimates are compared with a deterministic keyword reference.
+
+The current app runs one learner assessment at a time. Shared live classrooms, join codes, teacher-authored rubrics, strict timers, multi-student reports, and cross-source grading are part of the product vision but are not implemented in the prototype. See [PRODUCT_VISION.md](./PRODUCT_VISION.md) for requirements and status.
 
 ## What makes the mastery estimates finer-grained
 
@@ -25,6 +27,7 @@ The included six-case set was checked offline with the mock scorer: mock MAE **0
 
 ## Project guide
 
+- [PRODUCT_VISION.md](./PRODUCT_VISION.md) — product goals, teacher/student workflows, requirements, and implementation status.
 - [SETUP.md](./SETUP.md) — install, configure, run, and troubleshoot the app.
 - [MASTER_NOTES.md](./MASTER_NOTES.md) — architecture, algorithms, trade-offs, and limitations.
 - [AGENT_HANDOFF.md](./AGENT_HANDOFF.md) — implementation status and next engineering steps.

@@ -48,7 +48,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Paste at least 50 characters of lecture notes to start an exam. The frontend displays errors from the API and lets you retry loading the next step if a request is interrupted.
+Open `http://localhost:3000`. Prepare a lesson check-in with a topic, student label, and at least 50 characters of lesson notes. The response screen supports typing and browser speech dictation where available. This prototype assesses one learner at a time; it does not yet create a shared class room or enforce a classroom timer. The frontend displays API errors and lets you retry loading the next step if a request is interrupted.
 
 ## Optional: PostgreSQL with Docker
 
