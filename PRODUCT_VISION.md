@@ -13,7 +13,7 @@ Learn / Estimate helps teachers find out what students understood immediately af
 
 ## Core teacher workflow
 
-1. **Prepare:** enter the lesson topic, create a small set of up to five conceptual questions, set a time limit per question (typically one to two minutes), and optionally provide a rubric, key points, or reference materials.
+1. **Prepare:** enter the lesson topic, write up to five conceptual questions or ask AI to generate them from lesson notes, set a time limit per question (typically one to two minutes), and optionally provide reference materials.
 2. **Launch:** create a live classroom session and share its unique join code.
 3. **Facilitate:** present one question at a time. Students join with the code and submit typed or voice-to-text responses before the time expires.
 4. **Review:** end the session and inspect individual learner feedback and class-level patterns.
@@ -38,7 +38,7 @@ Learn / Estimate helps teachers find out what students understood immediately af
 ### AI evaluation
 
 - Before or during a session, teachers can provide a rubric, expected key points, and optional source/reference material.
-- Evaluation distinguishes evidence from (1) teacher expectations, (2) supplied references, and (3) verified or cited general knowledge. The report must make the basis of each judgment understandable.
+- Evaluation distinguishes evidence from supplied references and general knowledge when no reference is supplied. Reports must explain the basis of each judgment and warn that general-knowledge judgments are not independently verified.
 - Feedback identifies supported ideas, gaps or misconceptions, and relevant original reasoning. AI confidence/uncertainty is shown and is not presented as ground truth.
 - Provider errors are explicit. A failed AI evaluation must not be silently replaced with a success-shaped score.
 
@@ -63,20 +63,23 @@ The repository currently implements a local prototype, not the complete live-cla
 
 | Capability | Current state |
 |---|---|
-| Teacher-oriented topic and lesson-note setup | Available |
-| Open-ended questions and lesson-grounded evaluation | Available through the adaptive single-learner flow |
+| Teacher-oriented topic and optional lesson-note setup | Available |
+| Teacher-created room with unique join code | Available |
+| Multiple students joining the same live session | Available |
+| Shared open-ended questions, up to five per session | Available; teacher-written verbatim or generated from lesson objectives |
+| Configurable server-enforced question time limit | Available; 30 seconds to 5 minutes |
 | Typed student response | Available |
 | Browser speech dictation | Available where the browser provides the Web Speech API; typing remains available |
 | AI estimate plus deterministic keyword reference | Available; the mock provider is lexical, not semantic |
 | Concept/objective mastery, strengths/gaps, per-learner report | Available |
-| Shared live session and student join code | Not implemented |
-| Multi-student participation and class-wide report | Not implemented |
-| Teacher-authored rubric / separate reference collection | Not implemented |
-| Fixed maximum of five questions and strict server-enforced timer | Not implemented |
+| Teacher lobby with participant/submission tracking | Available via polling |
+| Class report with recurring missing indicators | Available; indicators are not validated misconception labels |
+| Teacher-authored questions | Available |
+| Teacher-authored rubrics / separate reference collection | Not implemented |
 | Explicit, separately attributable comparison to verified general knowledge | Not implemented |
 | Authentication, classroom authorization, retention controls | Not implemented |
 
-The current interface labels its result as a one-learner preview so it does not imply that shared classroom participation is already supported. The existing LLM grades against supplied lesson passages; it does not independently verify general knowledge. See `AGENT_HANDOFF.md` for suggested engineering priorities and `MASTER_NOTES.md` for architecture and known limitations.
+Students join the same room and receive the same question, but live updates use short polling rather than WebSockets. Gemini grades against supplied lesson notes when present and uses general knowledge otherwise; it does not independently verify its judgments. The mock scorer is lexical. The prototype has no authentication or room ownership, so only test it on a trusted local network. See `SETUP.md` for same-LAN setup, `AGENT_HANDOFF.md` for next priorities, and `MASTER_NOTES.md` for architecture and limitations.
 
 ## Product success signals
 

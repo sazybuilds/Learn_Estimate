@@ -17,7 +17,13 @@ class EvaluationCase(BaseModel):
 class ScoringProvider(Protocol):
     name: str
 
-    def evaluate(self, question: str, answer: str, source_text: str) -> dict: ...
+    def evaluate(
+        self,
+        question: str,
+        answer: str,
+        source_text: str,
+        reference_provided: bool = True,
+    ) -> dict: ...
 
 
 def mean_absolute_error(predictions: list[float], labels: list[float]) -> float:

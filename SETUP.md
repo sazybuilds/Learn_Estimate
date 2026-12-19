@@ -14,10 +14,10 @@ This guide is for a local Windows development setup. The app runs with SQLite an
 From the project root:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-The example config uses a local SQLite database and the offline `mock` scorer. The database file is created automatically in `backend` the first time the API starts.
+The example config uses a local SQLite database and the offline `mock` scorer. If `.env` already exists, edit it instead of overwriting it. The database file is created automatically in `backend` the first time the API starts.
 
 ## 2. Install and start the backend
 
@@ -43,12 +43,48 @@ Open a second PowerShell terminal:
 
 ```powershell
 Set-Location "C:\path\to\Learn_Estimate\frontend"
-Copy-Item .env.local.example .env.local
+if (-not (Test-Path .env.local)) { Copy-Item .env.local.example .env.local }
 npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Prepare a lesson check-in with a topic, student label, and at least 50 characters of lesson notes. The response screen supports typing and browser speech dictation where available. This prototype assesses one learner at a time; it does not yet create a shared class room or enforce a classroom timer. The frontend displays API errors and lets you retry loading the next step if a request is interrupted.
+Open `http://localhost:3000`. By default, enter a topic and write one to five questions; lesson notes are optional. If you choose **Generate questions from lesson notes**, provide at least 50 characters of notes instead. Share the generated join code. Students open `/join`, enter the code and a display name, then answer the shared questions before the server-enforced deadline. The teacher dashboard shows who has joined/submitted and, after the final question, question-level strengths and gaps for each student plus recurring class indicators. Student responses support typing and browser speech dictation where available.
+
+With `LLM_PROVIDER=gemini`, supplied notes are the grading reference. If you leave notes blank, Gemini evaluates using the topic, teacher-written question, and its general knowledge; those judgments are not independently verified. Student answers and supplied notes are sent to Google's Gemini service. The default mock scorer is offline and lexical, so it does not demonstrate semantic grading.
+
+## Test with another device on your local network
+
+The app can be tested across devices on the same trusted Wi-Fi network. This is still a development setup without authentication; do not expose it to the public internet or use sensitive student data.
+
+1. Find the host computer's LAN IPv4 address with `ipconfig` (for example, `192.168.1.25`).
+2. In the root `.env`, allow the frontend's LAN origin:
+
+   ```dotenv
+   CORS_ORIGINS=http://localhost:3000,http://192.168.1.25:3000
+   ```
+
+3. In `frontend\.env.local`, point the browser API client at the host computer:
+
+   ```dotenv
+   NEXT_PUBLIC_API_URL=http://192.168.1.25:8000/api
+   ```
+
+   Replace the example address with the actual LAN IPv4 address, then restart both dev servers so they read the updated settings.
+4. Start the backend so it listens on the LAN interface:
+
+   ```powershell
+   uvicorn app.main:app --reload --host 0.0.0.0 --env-file ..\.env
+   ```
+
+5. Start Next.js so it listens on the LAN interface:
+
+   ```powershell
+   npm run dev -- --hostname 0.0.0.0
+   ```
+
+6. On the host, open `http://localhost:3000`, create a classroom session, and share the join code. On each student device, open `http://192.168.1.25:3000/join`, enter the code and a name, and leave the page open. The teacher can start a question once students appear in the lobby.
+
+Both devices must be on the same trusted network. Allow Node/Python through Windows Firewall for private networks if prompted. The frontend must use the LAN IP for the API because `localhost` on a phone refers to the phone itself. LAN origins must also be listed in `CORS_ORIGINS`.
 
 ## Optional: PostgreSQL with Docker
 
@@ -85,10 +121,10 @@ The mock scorer never makes network calls. To use Gemini, add your key to the ro
 ```dotenv
 LLM_PROVIDER=gemini
 GEMINI_API_KEY=your-key
-GEMINI_MODEL=gemini-2.0-flash
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
-Restart the backend after changing the environment. The API sends the lecture passage and answer text to Google's Gemini service for concept extraction, question generation, and grading. Do not enable this for sensitive notes unless that external processing is acceptable. Invalid model output is rejected with HTTP 502 rather than being silently presented as an AI grade.
+Restart the backend after changing the environment. If `.env` already sets a different `GEMINI_MODEL`, update that value too. `gemini-2.0-flash` was shut down on June 1, 2026; `gemini-3.8-flash` is the current default. The API sends teacher-provided notes and student answers to Google's Gemini service for concept extraction, question generation, and grading. Without notes, Gemini evaluates teacher-written questions using general knowledge, which is not independently verified. Do not enable this for sensitive notes or answers unless that external processing is acceptable. Invalid model output is rejected with HTTP 502 rather than being silently presented as an AI grade.
 
 ## Tests and labelled comparison
 

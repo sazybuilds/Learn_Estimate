@@ -49,6 +49,33 @@ def test_gemini_provider_validates_recorded_json_responses():
     }
 
 
+def test_gemini_provider_uses_general_knowledge_without_a_reference(monkeypatch):
+    provider = _provider()
+    prompts = []
+
+    def record_prompt(prompt, _schema):
+        prompts.append(prompt)
+        return EvaluationOutput(
+            score=0.8,
+            strengths=["explains the process"],
+            gaps=[],
+            confidence=0.7,
+        )
+
+    monkeypatch.setattr(provider, "_json", record_prompt)
+
+    provider.evaluate(
+        "How does photosynthesis store energy?",
+        "It stores energy in glucose.",
+        "Photosynthesis",
+        reference_provided=False,
+    )
+
+    assert "general knowledge" in prompts[0]
+    assert "<topic>Photosynthesis</topic>" in prompts[0]
+    assert "ONLY against the supplied lesson passage" not in prompts[0]
+
+
 @pytest.mark.parametrize(
     ("response", "schema"),
     [

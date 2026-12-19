@@ -70,6 +70,43 @@ export type ObjectiveReport = {
   history: { event_id: number; llm: number; baseline: number; uncertainty: number }[];
 };
 export type SessionReport = { session_id: number; status: string; concepts: ConceptReport[] };
+export type ClassroomParticipant = {
+  session_id: number;
+  display_name: string;
+  has_submitted: boolean;
+};
+export type ClassroomState = {
+  classroom_id: number;
+  join_code: string;
+  title: string;
+  status: "waiting" | "active" | "complete";
+  question_limit: number;
+  question_index: number;
+  time_limit_seconds: number;
+  seconds_remaining: number;
+  active_question: { question_id: number; text: string; number: number } | null;
+  participant_count: number;
+  submitted_count: number;
+  participants: ClassroomParticipant[];
+};
+export type StudentClassroomState = {
+  classroom_id: number;
+  title: string;
+  status: "waiting" | "active" | "complete";
+  question_limit: number;
+  time_limit_seconds: number;
+  seconds_remaining: number;
+  active_question: { question_id: number; text: string; number: number } | null;
+  has_submitted: boolean;
+};
+export type ClassroomReport = {
+  classroom_id: number;
+  title: string;
+  join_code: string;
+  student_count: number;
+  participants: { display_name: string; report: SessionReport }[];
+  recurring_gaps: { gap: string; student_count: number }[];
+};
 
 export const api = {
   createSource: (title: string, text: string) =>
@@ -80,4 +117,37 @@ export const api = {
   answer: (sid: number, question_id: number, answer: string, response_ms: number) =>
     post<AnswerResult>(`/sessions/${sid}/answers`, { question_id, answer, response_ms }),
   report: (sid: number) => call<SessionReport>(`/sessions/${sid}/report`),
+  createClassroom: (source_id: number, question_limit: number, time_limit_seconds: number) =>
+    post<ClassroomState>("/classrooms", { source_id, question_limit, time_limit_seconds }),
+  createClassroomWithQuestions: (
+    topic: string,
+    notes: string,
+    questions: string[],
+    time_limit_seconds: number,
+  ) =>
+    post<ClassroomState>("/classrooms", {
+      topic,
+      notes,
+      questions,
+      question_limit: questions.length,
+      time_limit_seconds,
+    }),
+  joinClassroom: (join_code: string, display_name: string) =>
+    post<{ classroom_id: number; session_id: number; display_name: string; title: string }>(
+      "/classrooms/join",
+      { join_code, display_name },
+    ),
+  classroom: (classroom_id: number) =>
+    call<ClassroomState>(`/classrooms/${classroom_id}`),
+  nextClassroomQuestion: (classroom_id: number) =>
+    post<{ status: "active" | "complete"; question_id?: number; number?: number; text?: string }>(
+      `/classrooms/${classroom_id}/questions/next`,
+      {},
+    ),
+  studentClassroom: (classroom_id: number, session_id: number) =>
+    call<StudentClassroomState>(
+      `/classrooms/${classroom_id}/participants/${session_id}`,
+    ),
+  classroomReport: (classroom_id: number) =>
+    call<ClassroomReport>(`/classrooms/${classroom_id}/report`),
 };

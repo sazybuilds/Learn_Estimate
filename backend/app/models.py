@@ -59,6 +59,48 @@ class ExamSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class ClassroomSession(Base):
+    __tablename__ = "classroom_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), index=True)
+    join_code: Mapped[str] = mapped_column(String(8), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), default="waiting")  # waiting | active | complete
+    question_limit: Mapped[int] = mapped_column(Integer, default=5)
+    time_limit_seconds: Mapped[int] = mapped_column(Integer, default=120)
+    question_index: Mapped[int] = mapped_column(Integer, default=0)
+    active_question_id: Mapped[int | None] = mapped_column(ForeignKey("questions.id"), nullable=True)
+    question_started_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ClassroomQuestion(Base):
+    __tablename__ = "classroom_questions"
+    __table_args__ = (UniqueConstraint("classroom_session_id", "idx"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    classroom_session_id: Mapped[int] = mapped_column(
+        ForeignKey("classroom_sessions.id"), index=True
+    )
+    idx: Mapped[int] = mapped_column(Integer)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"), unique=True)
+
+
+class ClassroomParticipant(Base):
+    __tablename__ = "classroom_participants"
+    __table_args__ = (
+        UniqueConstraint("classroom_session_id", "learner_session_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    classroom_session_id: Mapped[int] = mapped_column(
+        ForeignKey("classroom_sessions.id"), index=True
+    )
+    learner_session_id: Mapped[int] = mapped_column(
+        ForeignKey("exam_sessions.id"), unique=True, index=True
+    )
+    display_name: Mapped[str] = mapped_column(String(100))
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Question(Base):
     """Reusable question-bank entry; reuse across sessions is what makes calibration possible."""
     __tablename__ = "questions"

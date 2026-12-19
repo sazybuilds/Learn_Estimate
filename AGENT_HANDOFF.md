@@ -4,7 +4,7 @@
 > and **Changelog** sections every session. Human-facing explanations go in `MASTER_NOTES.md` (see Rule 1).
 
 ## 1. Product in one paragraph
-Learn / Estimate is envisioned as a teacher-led classroom comprehension tool. Teachers prepare up to five timed, open-ended conceptual questions after a lesson; students join with a code and respond by typing or voice-to-text. AI grading should consider teacher expectations, teacher-provided references, and general knowledge, then surface learner strengths, original ideas, and shared misconceptions. The current prototype still provides only a one-learner adaptive assessment from lesson notes, with an LLM score, deterministic keyword reference, objective-level mastery, and a per-learner report. See `PRODUCT_VISION.md` for the target and a candid implementation matrix.
+Learn / Estimate is a teacher-led classroom comprehension tool. Teachers create a session and share its join code; students join on their own devices and answer the same timed, open-ended conceptual questions by typing or voice-to-text. Teachers may write questions verbatim with or without lesson notes, or generate questions from notes. Gemini grades against notes when supplied and uses general knowledge otherwise; the LLM score is paired with a deterministic keyword reference. See `PRODUCT_VISION.md` for remaining requirements and limitations.
 
 ## 2. Stack
 | Layer | Choice | Notes |
@@ -19,10 +19,10 @@ Learn / Estimate is envisioned as a teacher-led classroom comprehension tool. Te
 backend/app/
   config.py            env-driven settings
   db.py                engine/session/Base (StaticPool for in-memory sqlite)
-  models.py            Source, Chunk, Concept, LearningObjective, ExamSession, Question, ObjectiveQuestion, LearningEvent, ObjectiveResult, ConceptState, ObjectiveState, MasterySnapshot
+  models.py            Source, Chunk, Concept, LearningObjective, ExamSession, ClassroomSession, ClassroomQuestion, ClassroomParticipant, Question, ObjectiveQuestion, LearningEvent, ObjectiveResult, ConceptState, ObjectiveState, MasterySnapshot
   schemas.py           request bodies (pydantic)
   main.py              app + CORS + create_all (no Alembic yet)
-  routers/api.py       thin HTTP layer, prefix /api
+  routers/api.py       HTTP layer, including classroom lifecycle, prefix /api
   services/
     chunking.py        paragraph packing
     baseline.py        stemming, TF-IDF keywords, keyword_coverage()  <- the baseline engine, NO LLM allowed here
@@ -31,11 +31,13 @@ backend/app/
     calibration.py     shrink() / recalibrate() / report()
     path.py            pure rule policy over learning objectives -> {action, reasons}
     exam.py            orchestration: ingest_source, start_session, next_step, submit_answer
-    report.py          per-concept report (labels, strengths, gaps, history)
+    report.py          per-learner concept report (labels, strengths, gaps, history)
+    classroom.py       room codes, participants, shared timed questions, class report
 backend/tests/         test_units.py (pure logic), test_flow.py (API end-to-end, mock provider)
 backend/scripts/demo.py  offline simulated-student demo
 backend/sample_data/sample_lecture.md
-frontend/app/page.tsx  single-page state machine: setup -> exam -> report
+frontend/app/page.tsx  teacher state machine: prepare -> lobby -> live questions -> class report
+frontend/app/join/page.tsx  student join-code and timed response flow
 frontend/lib/api.ts    typed API client
 backend/app/services/evaluation.py  MAE and correlation comparison against labelled cases
 backend/scripts/evaluate.py         runs the labelled comparison with the selected scorer
@@ -48,8 +50,14 @@ The project is stored directly in the workspace root (no duplicate nested `adapt
 |---|---|
 | `POST /sources` `{title,text}` | chunk, extract concepts, split into up to four sentence-group objectives per concept → `{source_id, concepts[]}` |
 | `POST /sessions` `{source_id, learner_id}` | create exam session + ConceptState rows |
+| `POST /classrooms` `{source_id, question_limit, time_limit_seconds}` or `{topic, notes?, questions?, time_limit_seconds}` | create a room from an existing source, teacher-written questions, or generated questions |
+| `POST /classrooms/join` `{join_code, display_name}` | join a room and create the student's assessment session |
+| `GET /classrooms/{id}` | teacher lobby/live state, participants, submissions, and remaining time |
+| `POST /classrooms/{id}/questions/next` | start/advance a shared question or end after the configured count |
+| `GET /classrooms/{id}/participants/{session_id}` | student polling endpoint for question and remaining time |
+| `GET /classrooms/{id}/report` | individual learner reports and recurring missing indicators after completion |
 | `GET /sessions/{id}/next` | objective-level policy decision: `question` (with objective id/name/text) / `review` / `complete`; always includes `reasons[]`. Idempotent while a question is pending |
-| `POST /sessions/{id}/answers` `{question_id,answer,response_ms}` | scores both engines, logs LearningEvent, updates mastery, snapshot, recalibrates. 409 if not the pending question |
+| `POST /sessions/{id}/answers` `{question_id,answer,response_ms}` | scores both engines, logs LearningEvent, updates mastery, snapshot, recalibrates; classroom answers are rejected if the shared question is inactive or its timer expired |
 | `GET /sessions/{id}/report` | per-concept roll-up and nested objective mastery (AI ± uncertainty), objective baseline, labels, and per-attempt history |
 | `GET /calibration/report` | claimed-difficulty bins vs observed scores; mean |LLM−baseline| gap |
 
@@ -73,12 +81,12 @@ uvicorn app.main:app --reload --env-file ..\.env
 ```
 
 ## 7. Status at handoff
-**Verified:** 24 backend unit/API tests; two-answer objective-level demo; frontend strict TypeScript check and Next.js production build; `npm audit` (zero advisories); complete production browser walkthrough from notes through answer submission to the teacher objective-level report.
+**Verified:** 31 backend unit/API tests, including shared-room lifecycle, teacher-written questions with and without notes, Gemini prompt mode, and API-enforced timeout cases; frontend TypeScript check and Next.js production build. Testing on a separate physical LAN device and live Gemini scoring remain to be verified in the target environment.
 **Not verified here:** Gemini against a real API key; PostgreSQL, because Docker and local PostgreSQL tools are unavailable on this machine.
-**Current product framing:** the frontend is now teacher-centered, supports browser speech dictation for the learner response, and identifies its output as a one-learner preview. The teacher-facing product vision is documented, but live classrooms and the multi-student capabilities in that vision remain unimplemented.
+**Current product framing:** teacher room creation, optional teacher-written questions and lesson notes, student join-by-code, shared question display, server-enforced timers, student response tracking, and per-question learner reports are implemented. Gemini uses general knowledge if lesson notes are omitted, so those results are not independently verified. The browser UI polls for room/question changes. Use `SETUP.md` for same-LAN phone testing.
 **Known limitations / bugs to be aware of**
 1. `MockProvider.evaluate` is lexical, so it correlates strongly with the baseline. **The baseline-vs-LLM comparison is only meaningful with `LLM_PROVIDER=gemini`.** Do not draw conclusions from mock output.
-2. Mock concept names are weak ("Electron / Atp"); mock questions repeat identical text at the same difficulty tier.
+2. Mock concept names are weak ("Electron / Atp"); mock questions repeat identical text at the same difficulty tier. The mock remains lexical and cannot demonstrate semantic grading.
 3. One broad concept per chunk; up to four sentence-group learning objectives are derived within it. These are finer-grained proxies, not validated instructional skills.
 4. No auth; `learner_id` is a free-text string. No rate limiting; LLM calls are synchronous inside request handlers.
 5. Tables created with `create_all`; no Alembic migrations.
@@ -88,14 +96,13 @@ uvicorn app.main:app --reload --env-file ..\.env
 9. Older sessions keep their concept-level history; pre-upgrade events are not retroactively assigned to learning objectives.
 
 ## 8. Next steps (suggested priority)
-1. Implement shared classroom sessions and join codes, including multiple learner identities and session lifecycle controls.
-2. Add server-enforced question timing and a teacher-authored rubric/reference input, then use these consistently in generation and evaluation.
-3. Generate class-wide reports for individual learner strengths, original ideas, and recurring misconceptions; distinguish source-grounded claims from general-knowledge claims.
-4. Add authentication, authorization, privacy controls, retention policy, and rate limits before any public deployment.
-5. Configure a Gemini key and run the live provider and labelled evaluation as described in `SETUP.md`; review the scores before making quality claims.
-6. Run the Docker-backed PostgreSQL path and add a PostgreSQL CI job once Docker/CI is available.
-7. Add Alembic migrations before evolving deployed schemas; add explicit LLM request timeouts and background work if latency/concurrency becomes a concern.
-8. Improve concept extraction to support multiple concepts per chunk and prerequisite relationships; record a short demo once the live environment is configured.
+1. Add authentication/authorization, room ownership, privacy controls, retention policy, and rate limits before any public deployment.
+2. Add teacher-authored rubrics and clearer evidence/source attribution in reports; do not present keyword gaps as definitive misconceptions.
+3. Add explicit pause/resume and consider WebSockets if polling is not sufficient for classroom scale.
+4. Configure a Gemini key and run the live provider and labelled evaluation as described in `SETUP.md`; review the scores before making quality claims.
+5. Run the Docker-backed PostgreSQL path and add a PostgreSQL CI job once Docker/CI is available.
+6. Add Alembic migrations before evolving deployed schemas; add explicit LLM request timeouts and background work if latency/concurrency becomes a concern.
+7. Improve concept extraction to support multiple concepts per chunk and prerequisite relationships; record a short demo once the live environment is configured.
 
 ## 9. Rules for agents working here
 1. **MASTER_NOTES.md is mandatory maintenance.** Every change to design, algorithm, schema or API must add/adjust the matching section there (decision, rationale, trade-off, code explanation) in plain language for a human reader, and add a line to its Change Log. Do this in the same session as the code change.
@@ -110,3 +117,5 @@ uvicorn app.main:app --reload --env-file ..\.env
 - Session 2: flattened duplicate project nesting; validated Gemini JSON contracts with explicit provider errors; completed typed frontend states; added a labelled scorer-evaluation harness and Windows/PostgreSQL setup guide; upgraded vulnerable frontend dependencies and documented offline evaluation results.
 - Session 3: introduced per-learning-objective mastery, objective-specific questions and baseline scores, objective-level report/history, and targeted review policy while retaining concept roll-ups; updated dashboard, tests, demo and decision/limitations docs; verified 24 tests, demo, frontend build/type check, clean dependency audit, and full browser report flow.
 - Session 4: reframed the app for teacher-led lesson check-ins, added voice dictation in supported browsers, and recorded the distinction between the current one-learner preview and the target live classroom product.
+- Session 5: implemented the shared classroom lifecycle, join-code student flow, synchronized question progression with server-side deadlines, class reporting, and LAN testing instructions.
+- Session 6: added teacher-written questions with optional reference notes, question-level learner strengths/gaps, and Gemini general-knowledge grading when notes are omitted; live Gemini behavior still requires a local API key and manual verification.

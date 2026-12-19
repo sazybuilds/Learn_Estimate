@@ -3,9 +3,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Concept, ExamSession, LearningObjective, Source
-from ..schemas import AnswerIn, SessionIn, SourceIn
-from ..services import calibration, exam, report
+from ..models import ClassroomParticipant, ClassroomSession, Concept, ExamSession, LearningObjective, Source
+from ..schemas import AnswerIn, ClassroomIn, ClassroomJoinIn, SessionIn, SourceIn
+from ..services import calibration, classroom, exam, report
 from ..services.llm import LLMConfigurationError, LLMProviderError
 
 router = APIRouter()
@@ -53,6 +53,92 @@ def create_session(body: SessionIn, db: Session = Depends(get_db)):
     return {"session_id": exam.start_session(db, body.source_id, body.learner_id).id}
 
 
+@router.post("/classrooms", status_code=201)
+def create_classroom(body: ClassroomIn, db: Session = Depends(get_db)):
+    try:
+        if body.source_id is not None:
+            created = classroom.create_classroom(
+                db, body.source_id, body.question_limit, body.time_limit_seconds
+            )
+        elif body.questions:
+            created = classroom.create_teacher_question_classroom(
+                db, body.topic or "", body.notes, body.questions, body.time_limit_seconds
+            )
+        else:
+            source = exam.ingest_source(db, body.topic or "", body.notes)
+            created = classroom.create_classroom(
+                db, source.id, body.question_limit, body.time_limit_seconds
+            )
+    except LLMProviderError as error:
+        raise _llm_error(error) from error
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from error
+    return classroom.classroom_state(db, created)
+
+
+@router.post("/classrooms/join", status_code=201)
+def join_classroom(body: ClassroomJoinIn, db: Session = Depends(get_db)):
+    try:
+        joined, participant = classroom.join_classroom(
+            db, body.join_code, body.display_name
+        )
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    return {
+        "classroom_id": joined.id,
+        "session_id": participant.learner_session_id,
+        "display_name": participant.display_name,
+        "title": joined.title,
+    }
+
+
+@router.get("/classrooms/{classroom_id}")
+def get_classroom(classroom_id: int, db: Session = Depends(get_db)):
+    current = db.get(ClassroomSession, classroom_id)
+    if current is None:
+        raise HTTPException(404, "classroom not found")
+    return classroom.classroom_state(db, current)
+
+
+@router.post("/classrooms/{classroom_id}/questions/next")
+def next_classroom_question(classroom_id: int, db: Session = Depends(get_db)):
+    current = db.get(ClassroomSession, classroom_id)
+    if current is None:
+        raise HTTPException(404, "classroom not found")
+    try:
+        result = classroom.start_next_question(db, current)
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    except LLMProviderError as error:
+        raise _llm_error(error) from error
+    return result
+
+
+@router.get("/classrooms/{classroom_id}/participants/{session_id}")
+def get_student_classroom_state(
+    classroom_id: int, session_id: int, db: Session = Depends(get_db)
+):
+    current = db.get(ClassroomSession, classroom_id)
+    if current is None:
+        raise HTTPException(404, "classroom not found")
+    try:
+        return classroom.student_state(db, current, session_id)
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@router.get("/classrooms/{classroom_id}/report")
+def get_classroom_report(classroom_id: int, db: Session = Depends(get_db)):
+    current = db.get(ClassroomSession, classroom_id)
+    if current is None:
+        raise HTTPException(404, "classroom not found")
+    if current.status != "complete":
+        raise HTTPException(409, "classroom report is available after the session ends")
+    return classroom.build_classroom_report(db, current)
+
+
 @router.get("/sessions/{sid}/next")
 def next_step(sid: int, db: Session = Depends(get_db)):
     try:
@@ -63,6 +149,17 @@ def next_step(sid: int, db: Session = Depends(get_db)):
 
 @router.post("/sessions/{sid}/answers")
 def answer(sid: int, body: AnswerIn, db: Session = Depends(get_db)):
+    participant = db.scalar(
+        select(ClassroomParticipant).where(
+            ClassroomParticipant.learner_session_id == sid
+        )
+    )
+    if participant is not None:
+        current = db.get(ClassroomSession, participant.classroom_session_id)
+        if current.status != "active" or current.active_question_id != body.question_id:
+            raise HTTPException(409, "this classroom question is no longer active")
+        if classroom.seconds_remaining(current) <= 0:
+            raise HTTPException(409, "the time limit for this question has expired")
     try:
         ev = exam.submit_answer(db, _session(db, sid), body.question_id, body.answer, body.response_ms)
     except ValueError as e:

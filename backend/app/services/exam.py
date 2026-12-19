@@ -235,7 +235,15 @@ def submit_answer(db: Session, session: ExamSession, question_id: int, answer: s
     if assignment is None:
         raise ValueError("question has no learning objective")
     objective = db.get(LearningObjective, assignment.objective_id)
-    ev_llm = get_provider().evaluate(q.text, answer, objective.text)
+    source = db.get(Source, session.source_id)
+    reference_provided = bool(source and source.text.strip())
+    grading_context = objective.text if reference_provided else (source.title if source else "")
+    ev_llm = get_provider().evaluate(
+        q.text,
+        answer,
+        grading_context,
+        reference_provided=reference_provided,
+    )
     base = keyword_coverage(answer, objective.keywords)
     st = db.scalar(select(ConceptState).where(ConceptState.session_id == session.id,
                                               ConceptState.concept_id == concept.id))
